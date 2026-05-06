@@ -1,0 +1,319 @@
+Hadoop MapReduce Assignment
+Weather Analysis using MapReduce on Single-Node Hadoop Cluster (Ubuntu)
+Overview
+This assignment implements a Hadoop MapReduce job that reads daily weather data (Temperature, Dew Point, Wind Speed) from a CSV file, computes the average of each metric across all recorded days, and writes the results to HDFS.
+
+
+The program consists of:
+* WeatherMapper  – splits each CSV line and emits (metric, value) key-value pairs.
+* WeatherReducer – aggregates values per metric and computes the average.
+* main()         – configures and launches the MapReduce job.
+
+
+Prerequisites (one-time setup)
+  NOTE: Skip any step if the tool is already installed on your machine. Run these only once.
+
+
+1. Install Java (JDK 8)
+sudo apt update
+	sudo apt install -y openjdk-8-jdk
+	java -version
+	
+
+2. Create a Dedicated Hadoop User
+sudo adduser hadoop
+	sudo usermod -aG sudo hadoop
+	su - hadoop
+	  NOTE: All following commands must be run as the hadoop user.
+
+
+3. Configure Passwordless SSH
+sudo apt install -y openssh-server openssh-client
+	ssh-keygen -t rsa -P "" -f ~/.ssh/id_rsa
+	cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys
+	chmod 640 ~/.ssh/authorized_keys
+	ssh localhost   # type "yes" when prompted, then exit
+	
+
+4. Download and Install Hadoop 3.3.6
+cd ~
+	wget https://downloads.apache.org/hadoop/common/hadoop-3.3.6/hadoop-3.3.6.tar.gz
+	tar -xzf hadoop-3.3.6.tar.gz
+	mv hadoop-3.3.6 hadoop
+	
+
+5. Set Environment Variables
+Add the following lines to ~/.bashrc :
+echo 'export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64' >> ~/.bashrc
+	echo 'export HADOOP_HOME=~/hadoop' >> ~/.bashrc
+	echo 'export HADOOP_INSTALL=$HADOOP_HOME' >> ~/.bashrc
+	echo 'export HADOOP_MAPRED_HOME=$HADOOP_HOME' >> ~/.bashrc
+	echo 'export HADOOP_COMMON_HOME=$HADOOP_HOME' >> ~/.bashrc
+	echo 'export HADOOP_HDFS_HOME=$HADOOP_HOME' >> ~/.bashrc
+	echo 'export YARN_HOME=$HADOOP_HOME' >> ~/.bashrc
+	echo 'export PATH=$PATH:$HADOOP_HOME/bin:$HADOOP_HOME/sbin' >> ~/.bashrc
+	source ~/.bashrc
+	hadoop version   # confirm Hadoop is found
+	
+
+6. Configure Hadoop XML Files
+Edit core-site.xml:
+nano ~/hadoop/etc/hadoop/core-site.xml
+	Paste inside the <configuration> tag:
+<property>
+	  <name>fs.defaultFS</name>
+	  <value>hdfs://localhost:9000</value>
+	</property>
+	
+
+Edit hdfs-site.xml:
+nano ~/hadoop/etc/hadoop/hdfs-site.xml
+	Paste inside the <configuration> tag:
+<property>
+	  <name>dfs.replication</name>
+	  <value>1</value>
+	</property>
+	
+
+Edit mapred-site.xml:
+cp ~/hadoop/etc/hadoop/mapred-site.xml.template ~/hadoop/etc/hadoop/mapred-site.xml
+	nano ~/hadoop/etc/hadoop/mapred-site.xml
+	Paste inside the <configuration> tag:
+<property>
+	  <name>mapreduce.framework.name</name>
+	  <value>yarn</value>
+	</property>
+	
+
+Edit yarn-site.xml:
+nano ~/hadoop/etc/hadoop/yarn-site.xml
+	Paste inside the <configuration> tag:
+<property>
+	  <name>yarn.nodemanager.aux-services</name>
+	  <value>mapreduce_shuffle</value>
+	</property>
+	
+
+Set JAVA_HOME in hadoop-env.sh:
+echo 'export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64' >> ~/hadoop/etc/hadoop/hadoop-env.sh
+	
+
+7. Format the NameNode (one-time only)
+hdfs namenode -format
+	  NOTE: Run this ONLY the first time. Formatting again later will erase all HDFS data.
+
+
+Step A — Start Hadoop Services
+Run both commands every time you boot Ubuntu and want to use Hadoop.
+
+
+Start HDFS (NameNode + DataNode)
+start-dfs.sh
+	
+
+Start YARN (ResourceManager + NodeManager)
+start-yarn.sh
+	
+
+Verify All 5 Processes Are Running
+
+	You must see all five of these in the output:
+* NameNode
+* DataNode
+* SecondaryNameNode
+* ResourceManager
+* NodeManager
+
+
+  NOTE: If NameNode is missing: run  hdfs namenode -format  then restart both services.
+
+
+Step B — Create the Required Files
+
+
+1. Create the Weather Data File  (sample_weather.txt)
+Run this single command to create the file with all 5 days of data:
+cat > ~/sample_weather.txt << 'EOF'
+	2023-01-01,30,20,10
+	2023-01-02,32,22,12
+	2023-01-03,28,18,8
+	2023-01-04,35,25,15
+	2023-01-05,31,21,11
+	EOF
+	Verify the file was created:
+cat ~/sample_weather.txt
+	
+
+2. Create the Java Program  (WeatherAnalysis.java)
+Run this single block to create the complete Java file:
+cat > ~/WeatherAnalysis.java << 'JAVAEOF'
+	import java.io.IOException;
+	import org.apache.hadoop.conf.Configuration;
+	import org.apache.hadoop.fs.Path;
+	import org.apache.hadoop.io.DoubleWritable;
+	import org.apache.hadoop.io.Text;
+	import org.apache.hadoop.mapreduce.Job;
+	import org.apache.hadoop.mapreduce.Mapper;
+	import org.apache.hadoop.mapreduce.Reducer;
+	import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
+	import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
+	
+
+	public class WeatherAnalysis {
+	
+
+	  public static class WeatherMapper
+	      extends Mapper<Object, Text, Text, DoubleWritable> {
+	    private Text type = new Text();
+	    private DoubleWritable value = new DoubleWritable();
+	
+
+	    public void map(Object key, Text line, Context context)
+	        throws IOException, InterruptedException {
+	      String[] fields = line.toString().split(",");
+	      double temp  = Double.parseDouble(fields[1]);
+	      double dew   = Double.parseDouble(fields[2]);
+	      double wind  = Double.parseDouble(fields[3]);
+	      type.set("Temperature"); value.set(temp);  context.write(type, value);
+	      type.set("DewPoint");    value.set(dew);   context.write(type, value);
+	      type.set("WindSpeed");   value.set(wind);  context.write(type, value);
+	    }
+	  }
+	
+
+	  public static class WeatherReducer
+	      extends Reducer<Text, DoubleWritable, Text, DoubleWritable> {
+	    public void reduce(Text key, Iterable<DoubleWritable> values, Context context)
+	        throws IOException, InterruptedException {
+	      double sum = 0; int count = 0;
+	      for (DoubleWritable val : values) { sum += val.get(); count++; }
+	      context.write(key, new DoubleWritable(sum / count));
+	    }
+	  }
+	
+
+	  public static void main(String[] args) throws Exception {
+	    Configuration conf = new Configuration();
+	    Job job = Job.getInstance(conf, "Weather Analysis");
+	    job.setJarByClass(WeatherAnalysis.class);
+	    job.setMapperClass(WeatherMapper.class);
+	    job.setReducerClass(WeatherReducer.class);
+	    job.setOutputKeyClass(Text.class);
+	    job.setOutputValueClass(DoubleWritable.class);
+	    FileInputFormat.addInputPath(job, new Path(args[0]));
+	    FileOutputFormat.setOutputPath(job, new Path(args[1]));
+	    System.exit(job.waitForCompletion(true) ? 0 : 1);
+	  }
+	}
+	JAVAEOF
+	
+
+Step C — Compile and Package
+
+
+Compile the Java file
+cd ~
+	javac -classpath `hadoop classpath` -d . WeatherAnalysis.java
+	  NOTE: No output on success. If you see errors, double-check the Java file was created correctly.
+
+
+Create the JAR file
+jar -cvf weather.jar *.class
+	You will see lines like "adding: WeatherAnalysis.class ..." — that is expected and correct.
+
+
+Step D — Prepare HDFS Input Directory
+
+
+Create the input directory on HDFS
+hdfs dfs -mkdir /input
+	
+
+Upload the weather data file to HDFS
+hdfs dfs -put ~/sample_weather.txt /input
+	
+
+Verify the file is on HDFS
+hdfs dfs -ls /input
+	
+
+Step E — Run the MapReduce Job
+hadoop jar ~/weather.jar WeatherAnalysis /input /output
+	The job takes 30–90 seconds. You will see progress logs like:
+map 0%   ... map 100%
+	reduce 0% ... reduce 100%
+	Job job_XXXX_0001 completed successfully
+	
+
+Step F — View the Output
+hdfs dfs -cat /output/part-r-00000
+	
+
+Expected output (averages across the 5 days):
+DewPoint       21.2
+	Temperature    31.2
+	WindSpeed      11.2
+	
+
+Re-running the Job (if needed)
+The output directory must not exist before running the job again. Delete it first:
+hdfs dfs -rm -r /output
+	hadoop jar ~/weather.jar WeatherAnalysis /input /output
+	
+
+Stopping Hadoop (after you are done)
+stop-yarn.sh
+	stop-dfs.sh
+	
+
+Quick Reference — All Commands in Order
+
+
+#
+	Step
+	Command
+	1
+	Start HDFS
+	start-dfs.sh
+	2
+	Start YARN
+	start-yarn.sh
+	3
+	Verify processes
+	jps
+	4
+	Compile Java
+	javac -classpath `hadoop classpath` -d . WeatherAnalysis.java
+	5
+	Create JAR
+	jar -cvf weather.jar *.class
+	6
+	Create HDFS dir
+	hdfs dfs -mkdir /input
+	7
+	Upload data
+	hdfs dfs -put ~/sample_weather.txt /input
+	8
+	Run job
+	hadoop jar ~/weather.jar WeatherAnalysis /input /output
+	9
+	View output
+	hdfs dfs -cat /output/part-r-00000
+	
+
+Expected Final Output
+The reducer computes the average across 5 days for each metric:
+
+
+Metric (Key)
+	Average (Value)
+	Calculation
+	DewPoint
+	21.2
+	(20+22+18+25+21) / 5 = 21.2
+	Temperature
+	31.2
+	(30+32+28+35+31) / 5 = 31.2
+	WindSpeed
+	11.2
+	(10+12+8+15+11)  / 5 = 11.2

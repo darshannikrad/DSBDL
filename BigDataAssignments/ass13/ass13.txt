@@ -1,0 +1,82 @@
+=============================================================
+  DSBDA Lab - Assignment 13: Simple Scala Program
+  Copy-paste each command/block one at a time, in order.
+=============================================================
+
+-------------------------------------------------------------
+STEP 1: Check Java version
+-------------------------------------------------------------
+java -version
+
+-------------------------------------------------------------
+STEP 2: Check Java Compiler version
+-------------------------------------------------------------
+javac -version
+
+-------------------------------------------------------------
+STEP 3: Switch to Java 8 (when prompted, type: 2 and press Enter)
+-------------------------------------------------------------
+sudo update-alternatives --config java
+
+-------------------------------------------------------------
+STEP 4: Install Scala (when prompted, type: y and press Enter)
+-------------------------------------------------------------
+sudo apt-get install scala
+
+-------------------------------------------------------------
+STEP 5: Create the Hello World Scala file
+         (This command creates the file with the code inside)
+-------------------------------------------------------------
+cat > hello.scala << 'EOF'
+object HelloWorld {
+  def main(args: Array[String]): Unit = {
+    println("Hello, World!")
+  }
+}
+EOF
+
+-------------------------------------------------------------
+STEP 6: Compile the Hello World program
+-------------------------------------------------------------
+scalac hello.scala
+
+-------------------------------------------------------------
+STEP 7: Run the Hello World program
+-------------------------------------------------------------
+scala hello.scala
+
+-------------------------------------------------------------
+STEP 8: Create the Factorial Scala file
+         (This command creates the file with the code inside)
+-------------------------------------------------------------
+cat > Factorial.scala << 'EOF'
+object FactorialCalculator {
+  def factorial(n: Int): Int = {
+    if (n == 0)
+      1
+    else
+      n * factorial(n - 1)
+  }
+
+  def main(args: Array[String]): Unit = {
+    val number = 5
+    println(s"Factorial of $number: ${factorial(number)}")
+  }
+}
+EOF
+
+-------------------------------------------------------------
+STEP 9: Compile the Factorial program
+-------------------------------------------------------------
+scalac Factorial.scala
+
+-------------------------------------------------------------
+STEP 10: Run the Factorial program
+-------------------------------------------------------------
+scala Factorial.scala
+
+=============================================================
+  Expected Outputs:
+  Step 7  ->  Hello, World!
+  Step 10 ->  Factorial of 5: 120
+=============================================================
