@@ -1,0 +1,154 @@
+================================================================
+  DSBDA Lab: Sorting using Hadoop MapReduce
+  ** Replace YOUR_ROLL_NO with your actual roll number **
+================================================================
+
+STEP 1: Connect to Server (password: hadoop)
+ssh hadoop@10.10.15.81
+
+----------------------------------------------------------------
+STEP 2: Go to Hadoop sbin directory
+cd $HADOOP_HOME/sbin
+
+----------------------------------------------------------------
+STEP 3: Create your working folder and enter it
+mkdir YOUR_ROLL_NO_sort
+cd YOUR_ROLL_NO_sort
+
+----------------------------------------------------------------
+STEP 4: Create input file with random numbers
+cat > numbers.txt << 'EOF'
+56
+3
+89
+12
+45
+7
+100
+23
+67
+1
+EOF
+
+----------------------------------------------------------------
+STEP 5: Create the SortNumbers Java program
+cat > SortNumbers.java << 'EOF'
+import java.io.IOException;
+import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.io.IntWritable;
+import org.apache.hadoop.io.NullWritable;
+import org.apache.hadoop.io.Text;
+import org.apache.hadoop.mapreduce.Job;
+import org.apache.hadoop.mapreduce.Mapper;
+import org.apache.hadoop.mapreduce.Reducer;
+import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
+import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
+
+public class SortNumbers {
+
+  public static class SortMapper
+      extends Mapper<Object, Text, IntWritable, NullWritable>{
+
+    public void map(Object key, Text value, Context context)
+        throws IOException, InterruptedException {
+      String line = value.toString().trim();
+      if (!line.isEmpty()) {
+        int num = Integer.parseInt(line);
+        context.write(new IntWritable(num), NullWritable.get());
+      }
+    }
+  }
+
+  public static class SortReducer
+      extends Reducer<IntWritable, NullWritable, IntWritable, NullWritable> {
+
+    public void reduce(IntWritable key, Iterable<NullWritable> values,
+        Context context) throws IOException, InterruptedException {
+      context.write(key, NullWritable.get());
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    Configuration conf = new Configuration();
+    Job job = Job.getInstance(conf, "sort numbers");
+    job.setJarByClass(SortNumbers.class);
+    job.setMapperClass(SortMapper.class);
+    job.setReducerClass(SortReducer.class);
+    job.setOutputKeyClass(IntWritable.class);
+    job.setOutputValueClass(NullWritable.class);
+    FileInputFormat.addInputPath(job, new Path(args[0]));
+    FileOutputFormat.setOutputPath(job, new Path(args[1]));
+    System.exit(job.waitForCompletion(true) ? 0 : 1);
+  }
+}
+EOF
+
+----------------------------------------------------------------
+STEP 6: Compile the Java program
+javac -classpath `hadoop classpath` SortNumbers.java
+
+   [ONLY IF ERROR, use this instead:]
+javac -source 1.8 -target 1.8 -classpath `hadoop classpath` SortNumbers.java
+
+----------------------------------------------------------------
+STEP 7: Create the JAR file
+jar cf SortNumbers.jar SortNumbers*.class
+
+----------------------------------------------------------------
+STEP 8A: Start HDFS
+start-dfs.sh
+
+----------------------------------------------------------------
+STEP 8B: Start YARN
+start-yarn.sh
+
+----------------------------------------------------------------
+STEP 8C: Verify Hadoop processes are running
+jps
+
+----------------------------------------------------------------
+STEP 9A: (OPTIONAL) Remove old folder if it exists
+hdfs dfs -rm -rf hdfs://localhost:9000/YOUR_ROLL_NO_sort
+
+----------------------------------------------------------------
+STEP 9B: Create your folder on HDFS
+hdfs dfs -mkdir hdfs://localhost:9000/YOUR_ROLL_NO_sort
+
+----------------------------------------------------------------
+STEP 9C: Create input directory on HDFS
+hdfs dfs -mkdir hdfs://localhost:9000/YOUR_ROLL_NO_sort/input
+
+----------------------------------------------------------------
+STEP 10: Upload numbers.txt to HDFS
+hdfs dfs -put numbers.txt hdfs://localhost:9000/YOUR_ROLL_NO_sort/input
+
+----------------------------------------------------------------
+STEP 11: Run the Sort MapReduce Job
+hadoop jar SortNumbers.jar SortNumbers /YOUR_ROLL_NO_sort/input /YOUR_ROLL_NO_sort/output
+
+----------------------------------------------------------------
+STEP 12: Check output directory
+hdfs dfs -ls hdfs://localhost:9000/YOUR_ROLL_NO_sort/output
+
+----------------------------------------------------------------
+STEP 13: Display the sorted results
+hdfs dfs -cat hdfs://localhost:9000/YOUR_ROLL_NO_sort/output/part-r-00000
+
+----------------------------------------------------------------
+STEP 14: Exit the server
+exit
+
+================================================================
+  EXPECTED OUTPUT (numbers sorted in ascending order):
+  1
+  3
+  7
+  12
+  23
+  45
+  56
+  67
+  89
+  100
+================================================================

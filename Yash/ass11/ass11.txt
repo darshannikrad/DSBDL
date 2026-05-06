@@ -1,0 +1,156 @@
+================================================================
+  DSBDA Lab - Assignment 11: Hadoop MapReduce WordCount
+  ** Replace YOUR_ROLL_NO with your actual roll number **
+================================================================
+
+STEP 1: Connect to Server (password: hadoop)
+ssh hadoop@10.10.15.81
+
+----------------------------------------------------------------
+STEP 2: Check directories
+ls
+
+----------------------------------------------------------------
+STEP 3: Go to Hadoop sbin directory
+cd $HADOOP_HOME/sbin
+
+----------------------------------------------------------------
+STEP 4: List sbin contents
+ls
+
+----------------------------------------------------------------
+STEP 5: Create your working folder and enter it
+mkdir 31355
+cd 31355
+
+----------------------------------------------------------------
+STEP 6: Create input text file
+cat > data.txt << 'EOF'
+Hello Welcome to PICT
+Welcome to Hadoop
+I like Hadoop
+Welcome
+EOF
+
+----------------------------------------------------------------
+STEP 7: Create the WordCount Java program
+cat > WordCount.java << 'EOF'
+import java.io.IOException;
+import java.util.StringTokenizer;
+import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.io.IntWritable;
+import org.apache.hadoop.io.Text;
+import org.apache.hadoop.mapreduce.Job;
+import org.apache.hadoop.mapreduce.Mapper;
+import org.apache.hadoop.mapreduce.Reducer;
+import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
+import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
+
+public class WordCount {
+
+  public static class TokenizerMapper
+      extends Mapper<Object, Text, Text, IntWritable>{
+
+    private final static IntWritable one = new IntWritable(1);
+    private Text word = new Text();
+
+    public void map(Object key, Text value, Context context)
+        throws IOException, InterruptedException {
+      StringTokenizer itr = new StringTokenizer(value.toString());
+      while (itr.hasMoreTokens()) {
+        word.set(itr.nextToken());
+        context.write(word, one);
+      }
+    }
+  }
+
+  public static class IntSumReducer
+      extends Reducer<Text,IntWritable,Text,IntWritable> {
+    private IntWritable result = new IntWritable();
+
+    public void reduce(Text key, Iterable<IntWritable> values,
+        Context context) throws IOException, InterruptedException {
+      int sum = 0;
+      for (IntWritable val : values) {
+        sum += val.get();
+      }
+      result.set(sum);
+      context.write(key, result);
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    Configuration conf = new Configuration();
+    Job job = Job.getInstance(conf, "word count");
+    job.setJarByClass(WordCount.class);
+    job.setMapperClass(TokenizerMapper.class);
+    job.setReducerClass(IntSumReducer.class);
+    job.setOutputKeyClass(Text.class);
+    job.setOutputValueClass(IntWritable.class);
+    FileInputFormat.addInputPath(job, new Path(args[0]));
+    FileOutputFormat.setOutputPath(job, new Path(args[1]));
+    System.exit(job.waitForCompletion(true) ? 0 : 1);
+  }
+}
+EOF
+
+----------------------------------------------------------------
+STEP 8: Compile the Java program
+javac -classpath `hadoop classpath` WordCount.java
+
+   [ONLY IF ERROR, use this instead:]
+javac -source 1.8 -target 1.8 -classpath `hadoop classpath` WordCount.java
+
+----------------------------------------------------------------
+STEP 8B: Create the JAR file
+jar cf WordCount.jar WordCount*.class
+
+----------------------------------------------------------------
+STEP 9A: Start HDFS
+start-dfs.sh
+
+----------------------------------------------------------------
+STEP 9B: Start YARN
+start-yarn.sh
+
+----------------------------------------------------------------
+STEP 9C: Verify Hadoop processes are running
+jps
+
+----------------------------------------------------------------
+STEP 10A: View HDFS root directory
+hdfs dfs -ls hdfs://localhost:9000/
+
+----------------------------------------------------------------
+STEP 10B: (OPTIONAL) Remove old folder if it exists
+hdfs dfs -rm -rf hdfs://localhost:9000/YOUR_ROLL_NO
+
+----------------------------------------------------------------
+STEP 10C: Create your folder on HDFS
+hdfs dfs -mkdir hdfs://localhost:9000/YOUR_ROLL_NO
+
+----------------------------------------------------------------
+STEP 10D: Create input directory on HDFS
+hdfs dfs -mkdir hdfs://localhost:9000/YOUR_ROLL_NO/input
+
+----------------------------------------------------------------
+STEP 11: Upload data.txt to HDFS
+hdfs dfs -put data.txt hdfs://localhost:9000/YOUR_ROLL_NO/input
+
+----------------------------------------------------------------
+STEP 12: Run the MapReduce Job
+hadoop jar WordCount.jar WordCount /YOUR_ROLL_NO/input /YOUR_ROLL_NO/output
+
+----------------------------------------------------------------
+STEP 13: Check output directory
+hdfs dfs -ls hdfs://localhost:9000/YOUR_ROLL_NO/output
+
+----------------------------------------------------------------
+STEP 14: Display the results
+hdfs dfs -cat hdfs://localhost:9000/YOUR_ROLL_NO/output/part-r-00000
+
+----------------------------------------------------------------
+STEP 15: Exit the server
+exit
+================================================================
